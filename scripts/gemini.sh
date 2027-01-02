@@ -15,6 +15,12 @@ require_env() {
   done
 }
 
+if [[ $action == adc ]]; then
+  (( $# == 0 )) || exit 1
+  require_env TF_SERVICE_ACCOUNT
+  exec gcloud auth application-default login --impersonate-service-account="$TF_SERVICE_ACCOUNT"
+fi
+
 require_env TF_STATE_BUCKET
 case "$action" in
   init)

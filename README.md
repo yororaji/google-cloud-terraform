@@ -13,7 +13,7 @@ Vertex AI の Gemini にプロンプトを送るためのサービスアカウ�
 
 ## 認証不要のチェック
 
-Node.js と mise を用意し、設定内容を確認してからリポジトリ直下で実行します。
+Node.js、Python 3.11 以上（標準の `tomllib`）と mise を用意し、設定内容を確認してからリポジトリ直下で実行します。
 
 ```sh
 mise trust
@@ -56,7 +56,7 @@ Terraform の検査だけなら `mise run tfcheck` を使います。
 ## ローカルでの plan と apply
 
 管理専用のシェルでリポジトリ直下から実行します。最初に上記の
-`mise trust` と `mise install` を済ませ、次の環境変数を用意してください。
+`mise trust` と `mise install` を済ませ、次の設定項目を用意してください。
 
 - `TF_STATE_BUCKET` は GCS バケット名
 - `TF_SERVICE_ACCOUNT` は管理用 SA のメールアドレス
@@ -66,7 +66,36 @@ Terraform の検査だけなら `mise run tfcheck` を使います。
 - `TF_VAR_monthly_budget` は請求先通貨の基本単位で指定する正の整数（円なら円、米ドルならドル）
 - `TF_VAR_budget_email` は予算通知を受け取るメールアドレス 1 件
 
-### ローカル設定または 1Password を使う
+### 設定の自動読み込み
+
+次のファイルがあれば、mise タスクはこのファイルだけから必要な項目を読みます。
+環境変数で設定元を指定する必要はありません。
+
+```text
+$HOME/.config/yororaji/infra-config-private/google-cloud-terraform/config.toml
+```
+
+管理者本人だけが読み書きできる場所に、上記 7 項目を `[env]` テーブルで保存します。
+`TF_VAR_monthly_budget` は引用符なしの正の整数、他は文字列です。
+鍵、トークン、ADC、`op://` 参照やシェル式は入れません。
+ファイルは TOML データとして読み、mise の信頼対象には加えません。
+
+`gemini:adc` は管理用 SA、`tfinit` はバケット、`gemini:plan` と
+`gemini:apply` はバケットと 5 件の `TF_VAR_*` を使います。読み取りに失敗した場合や
+必要な項目の不足・形式エラーがある場合は、旧設定で補わずに処理を止めます。
+`tfcheck` と `check` に利用者の設定は不要です。
+
+移行中は検証が済むまで旧ファイルを残します。戻す場合は上記の `config.toml` だけを
+管理者専用の別の場所へ一時退避します。設定の切り替えだけでは ADC は変わりません。
+実作業では GCS バケット、prefix `google-cloud-terraform`、workspace、
+対象プロジェクト、請求先、管理用 SA、借用者が意図した対象であることを確認してから、
+新たに計算したリソースごとの操作差分を確認します。追加の変数ファイルや CLI 引数で
+対象を上書きせず、不一致なら中止します。state 移行や `-reconfigure` は行わず、
+保存済み plan は再利用しません。
+
+### 移行中の旧設定（上記ファイルがない場合のみ）
+
+従来のシェル環境、ローカル設定、または 1Password を使えます。
 
 ローカル設定を使う場合は、次のファイルがまだないときだけ例をコピーし、
 空欄を手元で埋めます。作成したファイルは Git の管理対象外です。
@@ -92,7 +121,7 @@ op run --env-file="${LOCAL_ENV_FILE:?}" -- bash
 管理用 ADC を設定済みならログインは省略できます。
 
 ```sh
-mise exec -- bash -c 'gcloud auth application-default login --impersonate-service-account="${TF_SERVICE_ACCOUNT:?}"'
+mise run gemini:adc
 mise run tfinit
 ```
 
